@@ -3,12 +3,22 @@ name: Build and Deploy to GitHub Pages
 on:
   push:
     branches: [ main ]
+  # Snapshot-jobben committer med GITHUB_TOKEN, og slike commits utloeser IKKE
+  # "push" - GitHub blokkerer det for aa hindre loekker. Uten denne utloeseren
+  # ble friske FRED-data lagret i repoet hver time uten aa bli publisert:
+  # live laa 8 maaneder bak main (20.04 mot 27.12.2026).
+  workflow_run:
+    workflows: ["Update FED Snapshot"]
+    types: [completed]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   build-and-deploy:
+    # Publiser aldri et mislykket snapshot.
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     env:
       BUILD_FRED_API_KEY: ${{ secrets.FRED_API_KEY || secrets.FED_API_KEY || '' }}
