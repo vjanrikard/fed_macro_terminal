@@ -341,8 +341,7 @@
 </div><!-- /app -->
 
 <script>
-const FRED = 'https://api.stlouisfed.org/fred/series/observations';
-const KEY = '__FRED_API_KEY__';
+const SERVER_SERIES_URL = '/api/series';
 
 const store = {};
 const charts = {};
@@ -372,10 +371,10 @@ async function fetchFred(seriesId, limit=60, retries=2) {
       return obs;
     }
   } catch(_) {}
-  // Direct FRED API: only attempted locally (server.js proxies it).
-  // On GitHub Pages FRED blocks all browser requests with CORS — skip entirely.
+  // Local app: call server proxy so API key stays on server (.env).
+  // GitHub Pages has no Node backend, so rely on snapshot only.
   if (IS_GITHUB_PAGES) return [];
-  const url = `${FRED}?series_id=${seriesId}&api_key=${KEY}&file_type=json&limit=${limit}&sort_order=desc`;
+  const url = `${SERVER_SERIES_URL}?series_id=${encodeURIComponent(seriesId)}&file_type=json&limit=${encodeURIComponent(limit)}&sort_order=desc`;
   for (let i=0; i<=retries; i++) {
     try {
       const r = await fetch(url);
@@ -392,11 +391,21 @@ async function fetchFred(seriesId, limit=60, retries=2) {
   return [];
 }
 
-function pct(obs, periods=12) {
-  if (!obs || obs.length < periods+1) return null;
-  const cur = parseFloat(obs[obs.length-1].value);
-  const p = parseFloat(obs[obs.length-1-periods].value);
-  return ((cur-p)/Math.abs(p))*100;
+// Same month one year earlier, matched by date. FRED can lack a month (CPI for
+// October 2025 was never published), so counting 12 rows back is not safe.
+function yearAgoValue(obs, date) {
+  const target = (Number(date.slice(0,4))-1) + date.slice(4);
+  const match = obs.find(o => o.date === target);
+  return match ? parseFloat(match.value) : null;
+}
+
+// YoY % for the observation `back` rows from the end; null if last year's month is missing
+function pct(obs, back=0) {
+  if (!obs || obs.length <= back) return null;
+  const o = obs[obs.length-1-back];
+  const p = yearAgoValue(obs, o.date);
+  if (p === null) return null;
+  return ((parseFloat(o.value)-p)/Math.abs(p))*100;
 }
 
 function latest(obs) {
@@ -454,11 +463,9 @@ function makeChart(id, type, labels, datasets, opts={}) {
 function lastN(obs, n=24) { return obs.slice(-n); }
 
 function yoyPct(obs) {
-  return obs.map((o,i) => {
-    if (i<12) return null;
-    const cur = parseFloat(o.value);
-    const py = parseFloat(obs[i-12].value);
-    return ((cur-py)/Math.abs(py))*100;
+  return obs.map(o => {
+    const py = yearAgoValue(obs, o.date);
+    return py === null ? null : ((parseFloat(o.value)-py)/Math.abs(py))*100;
   });
 }
 
@@ -608,6 +615,7 @@ function renderTab(tab) {
 function renderOverview() {
   const ffr = latest(store['FEDFUNDS']);
   const cpiYoy = pct(store['CPIAUCSL']);
+  const cpiYoyPrev = pct(store['CPIAUCSL'],1);
   const unemp = latest(store['UNRATE']);
   const unempPrev = prev(store['UNRATE']);
   const t10 = latest(store['DGS10']);
@@ -620,7 +628,7 @@ function renderOverview() {
 
   document.getElementById('overview-kpis').innerHTML = [
     ffr !== undefined && {label:'FED FUNDS RATE', val:fmt(ffr)+'%', chg:null, sub:'effective rate', neutral:true},
-    cpiYoy !== undefined && {label:'CPI YoY', val:fmt(cpiYoy)+'%', chg:cpiYoy-(pct(store['CPIAUCSL'],13)||0), sub:'headline inflation', invert:true},
+    cpiYoy !== undefined && {label:'CPI YoY', val:fmt(cpiYoy)+'%', chg:cpiYoyPrev===null?null:cpiYoy-cpiYoyPrev, sub:'headline inflation', invert:true},
     unemp !== undefined && {label:'UNEMPLOYMENT', val:fmt(unemp)+'%', chg:unemp-unempPrev, sub:'U-3 rate', invert:true},
     t10 !== undefined && {label:'10Y TREASURY', val:fmt(t10)+'%', chg:t10-prev(store['DGS10']), sub:'benchmark yield', neutral:true},
     corePce !== undefined && {label:'CORE PCE YoY', val:fmt(corePce)+'%', chg:null, sub:"Fed's 2% target gauge"},
@@ -706,6 +714,7 @@ function renderInflation() {
   const pceObs = lastN(store['PCEPI'],n+12);
   const corePceObs = lastN(store['PCEPILFE'],n+12);
   const labels = lastN(store['CPIAUCSL'],n).map(o=>o.date.slice(0,7));
+  const pceLabels = lastN(store['PCEPI'],n).map(o=>o.date.slice(0,7));
 
   const cpiY = yoyPct(cpiObs).slice(-n);
   const coreCpiY = yoyPct(coreCpiObs).slice(-n);
@@ -718,7 +727,7 @@ function renderInflation() {
     {label:'2% target',data:Array(n).fill(2),borderColor:'rgba(0,212,106,.4)',borderWidth:1,pointRadius:0,borderDash:[6,4],fill:false}
   ],{legend:true,yOpts:{min:0}});
 
-  makeChart('chart-pce','line',labels,[
+  makeChart('chart-pce','line',pceLabels,[
     {label:'PCE',data:pceY,borderColor:'#b57bff',backgroundColor:'rgba(181,123,255,.06)',borderWidth:2,pointRadius:0,tension:.3,fill:true},
     {label:'Core PCE',data:corePceY,borderColor:'#00e5cc',backgroundColor:'transparent',borderWidth:1.5,pointRadius:0,tension:.3,borderDash:[4,3]},
     {label:'2% target',data:Array(n).fill(2),borderColor:'rgba(0,212,106,.4)',borderWidth:1,pointRadius:0,borderDash:[6,4],fill:false}
