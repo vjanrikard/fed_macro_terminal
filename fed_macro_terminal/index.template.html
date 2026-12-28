@@ -451,6 +451,11 @@ function makeChart(id, type, labels, datasets, opts={}) {
   });
 }
 
+// FRED reports the high yield spread in percent (3.55); the page shows and tests basis points (355)
+function hyOasBps() {
+  return (store['BAMLH0A0HYM2']||[]).map(o => ({date:o.date, value:parseFloat(o.value)*100}));
+}
+
 function lastN(obs, n=24) { return obs.slice(-n); }
 
 function yoyPct(obs) {
@@ -616,7 +621,7 @@ function renderOverview() {
   const payNow = latest(store['PAYEMS']);
   const payPrev = prev(store['PAYEMS']);
   const payAdd = payNow - payPrev;
-  const hy = latest(store['BAMLH0A0HYM2']); // May be undefined in snapshot mode
+  const hy = latest(hyOasBps()); // May be undefined in snapshot mode
 
   document.getElementById('overview-kpis').innerHTML = [
     ffr !== undefined && {label:'FED FUNDS RATE', val:fmt(ffr)+'%', chg:null, sub:'effective rate', neutral:true},
@@ -834,13 +839,13 @@ function renderRates() {
     {label:'Inversion line',data:Array(spreadObs.length).fill(0),borderColor:'rgba(255,74,74,.5)',borderWidth:1,pointRadius:0,borderDash:[6,4],fill:false}
   ],{legend:true});
 
-  const hyObs = lastN(store['BAMLH0A0HYM2'],60);
+  const hyObs = lastN(hyOasBps(),60);
   makeChart('chart-hy','line',hyObs.map(o=>o.date.slice(0,7)),[
     {label:'HY OAS (bps)',data:hyObs.map(o=>parseFloat(o.value)),borderColor:'#ff4a4a',backgroundColor:'rgba(255,74,74,.06)',borderWidth:2,pointRadius:0,tension:.3,fill:true}
   ],{});
 
   const spread = latest(store['T10Y2Y']);
-  const hy = latest(store['BAMLH0A0HYM2']);
+  const hy = latest(hyOasBps());
   const t10 = latest(store['DGS10']);
   const t2 = latest(store['DGS2']);
   document.getElementById('rates-text').innerHTML = `
@@ -890,7 +895,7 @@ function renderAnalysis() {
   const unemp = latest(store['UNRATE']);
   const ffr = latest(store['FEDFUNDS']);
   const spread = latest(store['T10Y2Y']);
-  const hy = latest(store['BAMLH0A0HYM2']);
+  const hy = latest(hyOasBps());
   const payNow = latest(store['PAYEMS']);
   const payPrev = prev(store['PAYEMS']);
   const payAdd = payNow - payPrev;
