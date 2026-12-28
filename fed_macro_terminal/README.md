@@ -15,7 +15,7 @@ GitHub Actions – update-snapshot.yml (hver time)
   → committer tilbake til main (trigger deploy automatisk)
 
 GitHub Actions – deploy.yml (ved push til main)
-  → injiserer FRED_API_KEY i index.html fra index.template.html
+  → kopierer index.template.html til index.html (uten API-nøkkel)
   → deployer fed_macro_terminal/ til gh-pages
 
 Browser
@@ -68,6 +68,7 @@ https://vjanrikard.github.io/fed_macro_terminal/
 ```bash
 cp .env.example .env
 # Legg inn din nøkkel i .env
+bash build.sh
 npm install
 npm start
 # Åpne http://localhost:3000
@@ -92,7 +93,7 @@ FRED_API_KEY=<din-nøkkel> node scripts/build-snapshot.js
 
 | Fil | Beskrivelse |
 |---|---|
-| `index.template.html` | Kildekode — API-nøkkel er erstatningsvariabel `__FRED_API_KEY__` |
+| `index.template.html` | Kildekode — inneholder ingen API-nøkkel |
 | `index.html` | Bygget av GitHub Actions — ikke rediger direkte |
 | `scripts/build-snapshot.js` | Henter alle 26 FRED-serier og skriver snapshot til begge `data/`-mapper |
 | `data/fred_snapshot.json` | Oppdateres automatisk hvert time av GitHub Actions |

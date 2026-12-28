@@ -20,22 +20,14 @@ jobs:
     # Publiser aldri et mislykket snapshot.
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    env:
-      BUILD_FRED_API_KEY: ${{ secrets.FRED_API_KEY || secrets.FED_API_KEY || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v3
 
-      - name: Inject API key
+      # Siden leser bare data/fred_snapshot.json. API-noekkelen skal aldri inn i HTML-en.
+      - name: Build index.html
         run: |
-          python3 -c "
-          import os
-          key = os.getenv('BUILD_FRED_API_KEY', '')
-          content = open('fed_macro_terminal/index.template.html').read()
-          content = content.replace('__FRED_API_KEY__', key)
-          open('fed_macro_terminal/index.html', 'w').write(content)
-          print('Done: fed_macro_terminal/index.html built')
-          "
+          cp fed_macro_terminal/index.template.html fed_macro_terminal/index.html
           sed -i '/^index\.html$/d' fed_macro_terminal/.gitignore
 
       - name: Deploy to GitHub Pages
